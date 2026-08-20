@@ -1,0 +1,38 @@
+# ── Secrets ──────────────────────────────────────────────────────────────────
+# bot.env holds your Discord token. Never commit it.
+bot.env
+*.env
+!*.env.example
+*.key
+*.pem
+
+# ── Runtime state ────────────────────────────────────────────────────────────
+# Sessions, heartbeat, saved attachments, the roster of people who introduced
+# themselves. Machine-specific and constantly changing.
+state/
+logs/
+tmp/
+
+# ── Your own configuration and data ──────────────────────────────────────────
+# The .example files are committed; the live ones are yours and usually contain
+# real names, user IDs, and channel IDs. Delete these lines if you would rather
+# version-control them (a private repo, say).
+config/settings.json
+config/persona.md.bak
+knowledge/channels.json
+knowledge/permissions.json
+knowledge/people.json
+memory/*.md
+!memory/MEMORY.md
+
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ── Editors / OS ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

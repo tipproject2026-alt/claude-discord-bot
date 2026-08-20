@@ -1,0 +1,7 @@
+# The only dependency. Everything else the bot uses is in the standard library,
+# which is deliberate — this runs unattended for weeks and every extra package
+# is another thing that can break on an unrelated upgrade.
+#
+# 2.4+ is required: forwarded messages arrive as message_snapshots, which older
+# versions do not expose.
+discord.py>=2.4

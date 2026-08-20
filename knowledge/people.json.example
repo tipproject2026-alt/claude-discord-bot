@@ -1,0 +1,40 @@
+{
+  "_comment": [
+    "Copy to people.json. Optional but useful once more than two people use the",
+    "bot. Rendered into the system prompt on every turn and re-read each time,",
+    "so edits apply immediately.",
+    "",
+    "This is IDENTITY, not access control — listing someone here does NOT let",
+    "them command the bot (that is permissions.json / BOT_ALLOWED_USER_ID).",
+    "",
+    "The point is `aliases`: the same person gets called different things in",
+    "different rooms — first name, nickname, job title, a shortened handle.",
+    "Without this the bot sees an unfamiliar name and either guesses wrong or",
+    "treats a colleague as a stranger. With it, it maps them all to one person",
+    "and asks when a name is genuinely unknown.",
+    "",
+    "Keep it short — it is re-sent every turn. Delete this _comment key in your",
+    "real file."
+  ],
+
+  "people": [
+    {
+      "discord_id": "123456789012345678",
+      "discord_username": "jdoe",
+      "real_name": "Jordan Doe",
+      "aliases": ["Jordan", "Jo", "the PM"],
+      "role": "Product manager",
+      "projects": ["billing", "onboarding"],
+      "notes": "Signs off on anything customer-facing."
+    },
+    {
+      "discord_id": "234567890123456789",
+      "discord_username": "sam_r",
+      "real_name": "Sam Rivera",
+      "aliases": ["Sam", "Sammy"],
+      "role": "Backend engineer",
+      "projects": ["billing"],
+      "notes": ""
+    }
+  ]
+}

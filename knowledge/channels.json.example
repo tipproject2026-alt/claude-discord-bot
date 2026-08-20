@@ -1,0 +1,34 @@
+{
+  "_comment": [
+    "Copy to channels.json — or just let the bot create it. Any channel it is",
+    "spoken to in is auto-registered here with empty fields; filling in the",
+    "context afterwards is what makes replies channel-aware.",
+    "",
+    "Keyed by Discord channel ID as a string.",
+    "  context       - what this room is for, in one line. Sent to the model as",
+    "                  the frame for the conversation. This is the field that",
+    "                  actually matters.",
+    "  default_agent - a subagent from .claude/agents/ to hand this room's work",
+    "                  to unless told otherwise. null for none.",
+    "  notes         - anything else worth knowing about the room.",
+    "",
+    "Delete this _comment key in your real file."
+  ],
+
+  "channels": {
+    "456789012345678901": {
+      "guild": "Acme Internal",
+      "channel_name": "engineering",
+      "context": "Backend work on the billing service: bugs, deploys, schema changes.",
+      "default_agent": "example-specialist",
+      "notes": "Deploys need explicit approval in-message."
+    },
+    "567890123456789012": {
+      "guild": "Acme Internal",
+      "channel_name": "general",
+      "context": "",
+      "default_agent": null,
+      "notes": ""
+    }
+  }
+}

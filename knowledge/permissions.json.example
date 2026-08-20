@@ -1,0 +1,33 @@
+{
+  "_comment": [
+    "Copy to permissions.json. Re-read on EVERY message, so changes take effect",
+    "with no restart. `/allow` and `/deny` in Discord edit this file for you.",
+    "",
+    "allowed_user_ids: people who may command the bot, IN ADDITION to",
+    "BOT_ALLOWED_USER_ID in bot.env. That env list is the permanent core and is",
+    "deliberately not editable from Discord, so it survives this file being lost",
+    "or corrupted.",
+    "",
+    "restricted_users: people who may only discuss ONE topic, in specific",
+    "channels. Keyed by Discord user ID as a string. A restricted user must",
+    "@mention the bot and must be in one of their listed channels; anything",
+    "off-topic gets the `redirect` message verbatim and nothing else.",
+    "Use this for a client or contractor who should reach the bot about their",
+    "own project and nothing else.",
+    "",
+    "Delete this _comment key in your real file."
+  ],
+
+  "allowed_user_ids": [
+    123456789012345678,
+    234567890123456789
+  ],
+
+  "restricted_users": {
+    "345678901234567890": {
+      "channels": [456789012345678901],
+      "scope_label": "the website redesign project",
+      "redirect": "I can only help with the website redesign here — please ask the team directly about anything else."
+    }
+  }
+}
