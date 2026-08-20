@@ -19,7 +19,6 @@ import asyncio
 import contextlib
 import subprocess
 import uuid
-import urllib.request
 from datetime import datetime, timezone, timedelta
 import discord
 
@@ -60,7 +59,7 @@ CLAUDE_BIN = os.environ.get(
 _SETTABLE = {
     "model_fast":          ("BOT_MODEL_FAST",           str,   "claude-haiku-4-5-20251001"),
     "model_mid":           ("BOT_MODEL_MID",            str,   "claude-sonnet-5"),
-    "model_heavy":         ("BOT_MODEL_HEAVY",          str,   "claude-opus-4-8"),
+    "model_heavy":         ("BOT_MODEL_HEAVY",          str,   "claude-opus-5"),
     # An escape hatch: pin ONE model for every turn, disabling tier routing.
     "model_pin":           ("BOT_MODEL",                str,   ""),
     "session_idle_h":      ("BOT_SESSION_IDLE_H",       float, 3.0),
@@ -360,10 +359,10 @@ def get_restriction(user_id: int) -> dict | None:
 # comparing against the wrong number and there is no right one to compare against.
 # `cache_read_input_tokens` in the CLI's JSON is the SUM over every internal
 # iteration of that turn, not the size of the context the next --resume will send,
-# so a turn that called a few nong-* subagents reports millions. Measured trigger
-# values from out.log ran 151,425 up to 5,373,872 against an 80,000 ceiling — it
-# fired on essentially every non-trivial turn, causing 179 of 433 rotations, each
-# paying for an extra _handoff() spawn and throwing away the conversation thread.
+# so a turn that called a few subagents reports millions. Measured values ran from
+# 151,425 up to 5,373,872 against an 80,000 ceiling — it fired on essentially
+# every non-trivial turn, causing 179 of 433 rotations, each paying for an extra
+# _handoff() spawn and throwing away the conversation thread for nothing.
 # The CLI does not expose a final-iteration context size, so this cannot be fixed,
 # only deleted. session_max_turns + session_idle_h already bound the cost.
 # (Old `last_tokens` keys left behind in state/sessions.json are simply ignored.)
@@ -811,7 +810,7 @@ def chunk(text: str, size: int = 1900):
     return [text[i:i + size] for i in range(0, len(text), size)]
 
 
-# A turn that delegates to a nong-* subagent can deadlock the whole claude.exe
+# A turn that delegates to a subagent can deadlock the whole claude.exe
 # process: Task() has no timeout of its own, so a subagent that stalls mid-stream
 # holds the parent open forever (anthropics/claude-code#49150, #44783), and the
 # non-TTY parent we spawn from makes it more likely (#56540). communicate() then
@@ -820,10 +819,6 @@ def chunk(text: str, size: int = 1900):
 # the "delegated a job and never heard back" failure. Cap the wall clock ourselves.
 # (turn_timeout_sec is runtime-tunable — see _SETTABLE.)
 RC_TIMEOUT = -62  # sentinel: not a process exit code, means "we killed it"
-
-# APPEND, not insert(0): scripts/ is a grab-bag of job helpers, and putting it at the
-# front of sys.path would let any file added there later shadow a stdlib module.
-sys.path.append(os.path.join(BOT_DIR, "scripts"))
 
 # Timeouts inside the CLI itself. The rule here is PROGRESS, NOT WALL CLOCK:
 # work that is still streaming should never be killed for merely taking long,
@@ -846,9 +841,9 @@ _CHILD_ENV = {
         "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "900000"),    # ...but abort after 15m of NO progress
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": os.environ.get(
         "CLAUDE_STREAM_IDLE_TIMEOUT_MS", "300000"),          # 5m of stream silence
-    # Bash defaults are 2m/10m, which silently killed every long tool call the bot
-    # makes for video work (ffmpeg renders, builds, uploads) — that is why
-    # #video-editor and #digital-product had the highest turn-kill rate.
+    # Bash defaults are 2m/10m, which silently kills long tool calls: media
+    # encodes, full builds, large uploads. Rooms doing that kind of work had by
+    # far the highest turn-kill rate until these were raised.
     "BASH_DEFAULT_TIMEOUT_MS": os.environ.get(
         "BASH_DEFAULT_TIMEOUT_MS", "600000"),                # 10m default (was 2m)
     "BASH_MAX_TIMEOUT_MS": os.environ.get(
@@ -1438,8 +1433,10 @@ async def _handle_setup_command(message: discord.Message, prompt: str) -> bool:
     # ---- /persona -----------------------------------------------------------
     if cmd == "/persona":
         if not sub:
-            current = load_persona()
-            for part in chunk(f"**config/persona.md**\n```\n{current}\n```"):
+            # Not wrapped in a code fence: chunk() splits at Discord's message
+            # limit, which would cut the fence in half and leave both halves
+            # rendering as broken markdown.
+            for part in chunk(f"**config/persona.md**\n\n{load_persona()}"):
                 await message.channel.send(part)
             return True
         if sub != "set" or not arg.strip():

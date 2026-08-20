@@ -81,22 +81,31 @@ function Send-Alert($envmap, $text) {
     }
 }
 
+# Match on THIS install's absolute paths, never on a bare file name.
+# A bare '*bot.py*' also matches, say, C:\other\my_bot.py, so a second bot on
+# the same machine - or an unrelated script - gets force-killed by this
+# watchdog. Verified: the pattern '*bot.py*' matches a process running
+# '...\some_bot.py'. Substring matching on script names is not safe here.
+$RunScript = Join-Path $BotDir 'run-bot.ps1'
+$BotScript = Join-Path $BotDir 'bot.py'
+
 function Restart-Bot {
-    # Kill each supervisor (taking its hung cmd/python children with it) plus any
-    # orphaned bot.py, then let Task Scheduler bring a clean one back up.
+    # Kill this install's supervisor (taking its hung cmd/python children with
+    # it) plus any orphaned python, then let Task Scheduler start a clean one.
     #
-    # The match requires the '-File <path>' launch form rather than just the
-    # script name appearing somewhere on the command line. Matching on
-    # Name -eq 'powershell.exe' alone is NOT safe: any PowerShell whose arguments
-    # merely mention the script would match, including an operator's own shell
-    # running a one-liner about it, which would then be force-killed mid-command.
+    # The supervisor match requires the '-File <path>' launch form rather than
+    # the path merely appearing somewhere on the command line. Matching on
+    # Name -eq 'powershell.exe' alone is NOT safe: any PowerShell whose
+    # arguments mention the script would match, including an operator's own
+    # shell running a one-liner about it, which would then die mid-command.
     foreach ($p in (Get-CimInstance Win32_Process | Where-Object {
-                $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*-File*run-bot.ps1*' })) {
+                $_.Name -eq 'powershell.exe' -and
+                $_.CommandLine -like "*-File*$RunScript*" })) {
         Write-WLog "killing supervisor PID $($p.ProcessId)"
         & taskkill /PID $p.ProcessId /T /F 2>$null | Out-Null
     }
     foreach ($p in (Get-CimInstance Win32_Process | Where-Object {
-                $_.Name -eq 'python.exe' -and $_.CommandLine -like '*bot.py*' })) {
+                $_.Name -eq 'python.exe' -and $_.CommandLine -like "*$BotScript*" })) {
         Write-WLog "killing orphan python PID $($p.ProcessId)"
         & taskkill /PID $p.ProcessId /F 2>$null | Out-Null
     }

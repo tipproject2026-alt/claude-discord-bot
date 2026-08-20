@@ -149,6 +149,11 @@ level with their intro forwarded to you. Guest is not access — promote them wi
 
 ## 8. Run it unattended (Windows)
 
+**Run this one as Administrator** — right-click PowerShell → Run as
+administrator. Windows refuses to create a logon-triggered Scheduled Task from a
+normal prompt and only says "Access is denied". The tasks themselves then run at
+your normal privilege level; elevation is needed only to create them.
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\register-tasks.ps1
 Start-ScheduledTask -TaskName ClaudeDiscordBot
