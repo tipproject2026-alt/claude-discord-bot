@@ -48,6 +48,20 @@ def check(label, got, want):
 if os.path.exists(bot.SETTINGS_FILE):
     sys.exit("config/settings.json exists — move it aside before running the tests.")
 
+# --- env handling ------------------------------------------------------------
+# bot.env.example ships keys with no value (BOT_COMMAND_CHANNEL_ID= and friends),
+# so "present but empty" has to mean "not set". Before this, int("") raised at
+# import and the supervisor turned it into a crash loop every five seconds.
+os.environ["BOT_ZZ_PROBE"] = ""
+check("an empty env var falls back to the default", bot.env_int("BOT_ZZ_PROBE", 7), 7)
+check("an empty env var falls back for strings", bot.env_str("BOT_ZZ_PROBE", "x"), "x")
+os.environ["BOT_ZZ_PROBE"] = "  42  "
+check("a numeric env var is parsed and trimmed", bot.env_int("BOT_ZZ_PROBE", 7), 42)
+os.environ["BOT_ZZ_PROBE"] = "not-a-number"
+check("a non-numeric env var falls back instead of raising",
+      bot.env_int("BOT_ZZ_PROBE", 7), 7)
+del os.environ["BOT_ZZ_PROBE"]
+
 # --- settings resolution ----------------------------------------------------
 check("built-in default", bot.setting("turn_timeout_sec"), 1800)
 check("bot.env beats default", bot.setting("model_mid"), "test-mid")

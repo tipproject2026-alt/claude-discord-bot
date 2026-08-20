@@ -30,23 +30,78 @@ for _stream in (sys.stdout, sys.stderr):
     except AttributeError:
         pass
 
-TOKEN = os.environ["BOT_DISCORD_TOKEN"]
+def env_str(name: str, default: str = "") -> str:
+    """An env var that is present but EMPTY counts as not set.
+
+    bot.env.example ships keys like `BOT_COMMAND_CHANNEL_ID=` with no value, so
+    os.environ.get(name, default) returns "" rather than the default — and
+    int("") then raises. Under the supervisor that became a crash-restart loop
+    every five seconds for anyone who filled in only the required fields."""
+    return (os.environ.get(name) or default).strip()
+
+
+def env_int(name: str, default: int) -> int:
+    """As env_str, but for a number. A non-numeric value is reported and
+    ignored rather than killing the daemon at import time."""
+    raw = env_str(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        print(f"[config] {name}={raw!r} is not a number - using {default}")
+        return default
+
+
+def _fail(msg: str):
+    """Stop with an explanation instead of a traceback. This is the first thing
+    a new operator sees when their bot.env is incomplete."""
+    print(f"\n  Cannot start: {msg}\n"
+          f"  Fix it in bot.env (see bot.env.example), then start again.\n",
+          file=sys.stderr)
+    raise SystemExit(2)
+
+
+TOKEN = env_str("BOT_DISCORD_TOKEN")
+if not TOKEN:
+    _fail("BOT_DISCORD_TOKEN is empty. Get one from the Discord Developer "
+          "Portal: your app -> Bot -> Reset Token.")
+
 # What the bot calls itself. Substituted into config/persona.md as {bot_name}.
-BOT_NAME = os.environ.get("BOT_NAME", "Assistant").strip() or "Assistant"
+BOT_NAME = env_str("BOT_NAME", "Assistant") or "Assistant"
+
 # Comma-separated Discord user IDs permanently allowed to command the bot.
-ALLOWED_USER_IDS = {
-    int(x) for x in os.environ["BOT_ALLOWED_USER_ID"].replace(" ", "").split(",") if x
-}
+try:
+    ALLOWED_USER_IDS = {
+        int(x) for x in env_str("BOT_ALLOWED_USER_ID").replace(" ", "").split(",") if x
+    }
+except ValueError:
+    ALLOWED_USER_IDS = set()
+    _fail("BOT_ALLOWED_USER_ID must be Discord user IDs (long numbers), "
+          "comma-separated.")
+if not ALLOWED_USER_IDS:
+    # Left empty, the bot connects and then silently ignores everyone, which
+    # looks exactly like it is broken.
+    _fail("BOT_ALLOWED_USER_ID is empty, so nobody could command the bot. "
+          "Put your own Discord user ID here - turn on Developer Mode in "
+          "Discord, then right-click your name -> Copy User ID.")
 # Everyone else — and any per-project scoping — lives in PERMISSIONS_FILE (see
 # load_permissions()), which is re-read on every message, so people can be added
 # or scoped without restarting the daemon. ALLOWED_USER_IDS above is the
 # permanent core: a safety net if that file is ever deleted or corrupted.
 HOME = os.path.expanduser("~")
-WORKDIR = os.environ.get("BOT_WORKDIR", HOME)
-CLAUDE_BIN = os.environ.get(
-    "BOT_CLAUDE_BIN",
+# Blank means "my home directory", which is a much wider blast radius than most
+# people intend — say so once at startup rather than letting it pass unnoticed.
+WORKDIR = env_str("BOT_WORKDIR") or HOME
+if not os.path.isdir(WORKDIR):
+    _fail(f"BOT_WORKDIR points at {WORKDIR!r}, which is not a directory.")
+if os.path.normcase(WORKDIR) == os.path.normcase(HOME):
+    print(f"[config] WARNING: BOT_WORKDIR is your home directory ({HOME}). "
+          "Every turn runs there with permissions skipped - point it at a "
+          "projects folder instead.")
+CLAUDE_BIN = env_str("BOT_CLAUDE_BIN") or (
     os.path.join(HOME, ".local", "bin", "claude.exe") if os.name == "nt"
-    else "/opt/homebrew/bin/claude",
+    else "/opt/homebrew/bin/claude"
 )
 # --- Runtime-tunable settings -------------------------------------------------
 # Everything listed here can be changed from Discord with `/config set` and takes
@@ -85,7 +140,7 @@ def setting(key: str):
     A malformed value is reported and skipped rather than raised: a typo in
     `/config set` should not take the whole bot down."""
     env_key, cast, default = _SETTABLE[key]
-    for raw in (_load_json(SETTINGS_FILE, {}).get(key), os.environ.get(env_key)):
+    for raw in (_load_json(SETTINGS_FILE, {}).get(key), env_str(env_key)):
         if raw is None or raw == "":
             continue
         try:
@@ -170,7 +225,7 @@ def pick_model(prompt: str) -> tuple[str, str]:
 
 
 # Channel where any message (no mention needed) is treated as a command.
-COMMAND_CHANNEL_ID = int(os.environ.get("BOT_COMMAND_CHANNEL_ID", "0"))
+COMMAND_CHANNEL_ID = env_int("BOT_COMMAND_CHANNEL_ID", 0)
 
 
 def in_quiet_hours() -> bool:
@@ -222,12 +277,12 @@ FILES_DIR = os.path.join(BOT_DIR, "state", "files")
 os.makedirs(FILES_DIR, exist_ok=True)
 # --- New-member onboarding ---
 # Channel to greet newcomers in. Falls back to the guild's system channel.
-WELCOME_CHANNEL_ID = int(os.environ.get("BOT_WELCOME_CHANNEL_ID", "0"))
+WELCOME_CHANNEL_ID = env_int("BOT_WELCOME_CHANNEL_ID", 0)
 # Who to address for approvals and alerts. Set this explicitly in bot.env: the
 # fallback picks the numerically smallest allowed id, which is merely the OLDEST
 # Discord account in the list, and would silently pick the wrong person if a
 # teammate happened to have registered earlier than the owner.
-OWNER_USER_ID = int(os.environ.get("BOT_OWNER_USER_ID", "0")) or next(
+OWNER_USER_ID = env_int("BOT_OWNER_USER_ID", 0) or next(
     iter(sorted(ALLOWED_USER_IDS)), 0
 )
 # user_id -> {guild, channel_id, joined_at, display_name}: people we greeted and
@@ -237,7 +292,7 @@ PENDING_FILE = os.path.join(BOT_DIR, "state", "pending_intros.json")
 # owner promotes them).
 ROSTER_FILE = os.path.join(BOT_DIR, "state", "roster.json")
 # How long after joining we still treat someone's message as their intro.
-INTRO_WINDOW_H = int(os.environ.get("BOT_INTRO_WINDOW_H", "72"))
+INTRO_WINDOW_H = env_int("BOT_INTRO_WINDOW_H", 72)
 
 KNOWLEDGE_DIR = os.path.join(BOT_DIR, "knowledge")
 MEMORY_DIR = os.path.join(BOT_DIR, "memory")
@@ -385,7 +440,7 @@ def save_sessions():
 # any command we missed. PROCESSED tracks message IDs we've already handled so
 # catch-up never double-replies (persisted so it survives restarts too).
 PROCESSED_FILE = os.path.join(BOT_DIR, "state", "processed_ids.json")
-CATCHUP_WINDOW_MIN = int(os.environ.get("BOT_CATCHUP_WINDOW_MIN", "120"))
+CATCHUP_WINDOW_MIN = env_int("BOT_CATCHUP_WINDOW_MIN", 120)
 # How many prior messages in the room to feed the bot as context on every turn, so
 # she can read the conversation even for messages she was never tagged in. 0 = off.
 # (recent_history_limit is runtime-tunable — see _SETTABLE.)
@@ -770,7 +825,7 @@ async def capture_intro(message: discord.Message) -> bool:
 # PrivilegedIntentsRequired at connect — and under the KeepAlive supervisor that
 # becomes a permanent 5-second crash loop. So it is opt-in: flip the portal
 # switch first, then set BOT_MEMBERS_INTENT=1 in bot.env.
-MEMBERS_INTENT = os.environ.get("BOT_MEMBERS_INTENT", "0") == "1"
+MEMBERS_INTENT = env_str("BOT_MEMBERS_INTENT", "0") == "1"
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -1106,7 +1161,7 @@ async def run_claude(prompt: str, channel_id: int, system_prompt: str, model: st
 
 
 HEARTBEAT_FILE = os.path.join(BOT_DIR, "state", "heartbeat.txt")
-HEARTBEAT_SEC = int(os.environ.get("BOT_HEARTBEAT_SEC", "30"))
+HEARTBEAT_SEC = env_int("BOT_HEARTBEAT_SEC", 30)
 _HEARTBEAT_TASK = None
 
 
@@ -1356,7 +1411,7 @@ def _setting_source(key: str) -> str:
     env_key = _SETTABLE[key][0]
     if _load_json(SETTINGS_FILE, {}).get(key) not in (None, ""):
         return "/config"
-    if os.environ.get(env_key):
+    if env_str(env_key):
         return "bot.env"
     return "default"
 

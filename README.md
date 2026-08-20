@@ -76,7 +76,7 @@ If that trade is not right for you, this is the wrong tool.
 ## Quick start
 
 ```bash
-git clone <this repo> claude-discord-bot
+git clone https://github.com/tipproject2026-alt/claude-discord-bot.git
 cd claude-discord-bot
 pip install -r requirements.txt
 cp bot.env.example bot.env      # then fill in the two required values
