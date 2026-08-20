@@ -83,6 +83,14 @@ check("persona loads", bool(persona.strip()), True)
 check("bot name is substituted", "{bot_name}" in persona, False)
 check("paths are substituted", "{knowledge_dir}" in persona, False)
 
+# --- outgoing-mention safety -------------------------------------------------
+# The bot echoes untrusted text back into a channel (the unauthorized-mention
+# alert, a newcomer's intro), and a model reply could contain anything. Without
+# this, any server member could make the bot mass-ping the server.
+check("@everyone is suppressed on everything the bot sends",
+      bot.client.allowed_mentions.everyone, False)
+check("role pings are suppressed", bot.client.allowed_mentions.roles, False)
+
 # --- helpers ----------------------------------------------------------------
 check("mention parses", bot._parse_user_ref("<@!12345>"), 12345)
 check("raw id parses", bot._parse_user_ref(" 6789 "), 6789)

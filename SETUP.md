@@ -86,6 +86,7 @@ Every other setting has a working default and is documented inline in the file.
 
 ```bash
 python tests/smoke_test.py     # "all checks passed"
+python tests/command_test.py   # "all command branches pass"
 python bot.py
 ```
 
@@ -125,7 +126,7 @@ You can do most of this from Discord instead:
 
 ```
 /persona set You are Robin, our team's assistant. Reply briefly...
-/config set model_mid claude-opus-4-8
+/config set model_mid claude-opus-5
 /allow @teammate
 ```
 

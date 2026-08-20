@@ -412,7 +412,8 @@ def mark_processed(message_id: int):
     state/processed_ids.json is sitting exactly at the 800 cap, so the trim is live.
     A dropped id makes catch_up() treat an answered message as unanswered and re-run
     the whole turn — a duplicate reply, duplicate Claude spend, and duplicate side
-    effects (a second Facebook post). The list below is what makes "recent" real.
+    effects — a second post, a second email, a second deploy. The list below is
+    what makes "recent" actually mean recent.
     """
     mid = str(message_id)
     if mid not in PROCESSED:
@@ -756,7 +757,7 @@ async def capture_intro(message: discord.Message) -> bool:
     await notify_owner(
         f"<@{OWNER_USER_ID}> 🆕 A new member introduced themselves\n"
         f"**{message.author}** (`{uid}`) · joined {entry.get('guild')}\n"
-        f"> {intro[:1200]}\n\n"
+        f"> {discord.utils.escape_mentions(intro[:1200])}\n\n"
         "They are on **Guest** for now — reply with the tier you want "
         "(owner / admin / member / guest) and I will update the roster 📋"
     )
@@ -774,7 +775,18 @@ MEMBERS_INTENT = os.environ.get("BOT_MEMBERS_INTENT", "0") == "1"
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = MEMBERS_INTENT
-client = discord.Client(intents=intents)
+# everyone=False / roles=False is a real control, not tidiness. The bot echoes
+# untrusted text back into a channel in two places — the preview in
+# _maybe_alert_unauthorized() and the intro in capture_intro() — and both are
+# reachable by someone who is NOT on the allow-list, simply by mentioning the
+# bot. Without this, any server member could make the bot post "@everyone" and
+# mass-ping the server. A model reply that happens to contain "@everyone" would
+# do the same. Individual user mentions stay enabled: the bot legitimately pings
+# the owner, and one unwanted ping is a far smaller blast radius.
+client = discord.Client(
+    intents=intents,
+    allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
+)
 
 
 @client.event
@@ -1512,6 +1524,12 @@ async def process_command(message: discord.Message):
 async def _handle_command(message: discord.Message):
     # strip the bot mention from the prompt
     prompt = re.sub(rf"<@!?{client.user.id}>", "", message.content).strip()
+    # What the person actually typed, before any attachment or quoted-message
+    # block is appended below. Commands are matched against THIS, so that
+    # attaching a file to a `/persona set ...` message does not append the
+    # attachment note into the persona, and so `/reset` still matches exactly
+    # when sent as a reply to something.
+    typed = prompt
 
     # pull in the replied-to / forwarded message content, if any
     ref_block = await _referenced_message_block(message)
@@ -1538,13 +1556,13 @@ async def _handle_command(message: discord.Message):
     # configuring the bot should never cost a turn, and should keep working even
     # when the CLI is broken or out of quota — which is often exactly when you
     # need to change something.
-    if prompt.startswith("/"):
-        handled = await _handle_setup_command(message, prompt)
+    if typed.startswith("/"):
+        handled = await _handle_setup_command(message, typed)
         if handled:
             return
 
     # Manual session wipe: start a clean (cheap) conversation in this room.
-    if prompt.lower() in ("/reset", "/new"):
+    if typed.lower() in ("/reset", "/new"):
         SESSIONS.pop(str(message.channel.id), None)
         save_sessions()
         await message.channel.send(
@@ -1555,7 +1573,7 @@ async def _handle_command(message: discord.Message):
     # Request a graceful restart: watchdog-bot.ps1 (a separate, non-nested
     # process) applies it once every channel is idle, instead of killing
     # whatever else is mid-turn right now.
-    if prompt.lower() in ("/restart", "/restart-when-idle"):
+    if typed.lower() in ("/restart", "/restart-when-idle"):
         _save_json(RESTART_REQUEST_FILE, {
             "reason": f"requested by {message.author.display_name} in #{getattr(message.channel, 'name', 'dm')}",
             "requested_at": time.time(),
@@ -1575,7 +1593,7 @@ async def _handle_command(message: discord.Message):
     #   · A long string is an instruction, not a search term - let it through.
     #   · to_thread because reading the whole log pile is blocking I/O and would
     #     otherwise stall the heartbeat and every other room mid-conversation.
-    _m_search = _CHAT_SEARCH_RE.match(prompt)
+    _m_search = _CHAT_SEARCH_RE.match(typed)
     if (_m_search and get_restriction(message.author.id) is None
             and len(_m_search.group("q")) <= 80):
         here = getattr(message.channel, "name", "dm")
@@ -1688,11 +1706,15 @@ async def _maybe_alert_unauthorized(message: discord.Message):
     preview = (message.content or "")[:200]
     print(f"[unauthorized mention] {message.author} ({uid}) in #{chname} — {reason}")
     try:
+        # Both the preview and the display name are attacker-controlled: this
+        # path is reachable by anyone who can mention the bot, allow-listed or
+        # not. escape_mentions() neutralises them on top of the client-wide
+        # allowed_mentions, so the alert cannot be turned into a ping.
         await notify_owner(
             f"🔔 Someone tagged me and got no reply ({reason})\n"
-            f"From: {message.author.display_name} (`{uid}`)\n"
+            f"From: {discord.utils.escape_mentions(message.author.display_name)} (`{uid}`)\n"
             f"Channel: #{chname}\n"
-            f"Message: {preview}"
+            f"Message: {discord.utils.escape_mentions(preview)}"
         )
     except Exception as e:
         print("unauthorized alert err", e)

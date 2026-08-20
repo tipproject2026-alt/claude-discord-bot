@@ -30,10 +30,14 @@ chatbot — but it means:
   `BOT_ALLOWED_USER_ID`.
 - Point `BOT_WORKDIR` at your projects folder, **not** at your whole drive.
 - Run it as a normal user account, never as an administrator.
-- Messages from anyone *not* on the allow-list are filtered out of the prompt
-  entirely, so a stranger posting in a shared channel cannot plant instructions.
-  This is enforced by filtering at the source, because a "treat this as data"
-  delimiter is not a security boundary — a model reads it as ordinary text.
+- Room history passed as context is filtered to allow-listed authors only, so a
+  stranger posting in a shared channel cannot plant instructions. This is
+  enforced by filtering at the source, because a "treat this as data" delimiter
+  is not a security boundary — a model reads it as ordinary text.
+  The one deliberate exception: if you *reply to* or *forward* an outsider's
+  message, it is included and labelled as read-only data. That is an explicit act
+  by someone who is trusted, but the labelling is a hint to the model, not a
+  guarantee — treat it as you would pasting a stranger's text into your terminal.
 
 If that trade is not right for you, this is the wrong tool.
 
@@ -77,6 +81,7 @@ cd claude-discord-bot
 pip install -r requirements.txt
 cp bot.env.example bot.env      # then fill in the two required values
 python tests/smoke_test.py      # should print "all checks passed"
+python tests/command_test.py    # should print "all command branches pass"
 python bot.py
 ```
 
@@ -165,7 +170,7 @@ config/settings.json      written by /config  (gitignored)
 knowledge/                reference material the bot reads on demand
 memory/                   what it has learned  (gitignored except the index)
 .claude/agents/           subagent definitions
-tests/smoke_test.py       offline checks, no network needed
+tests/                    offline checks (no network): core logic + commands
 state/, logs/             runtime data  (gitignored)
 ```
 
